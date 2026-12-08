@@ -281,6 +281,34 @@ sudo tlmgr update --self --all
 
 ### Compilation Errors
 
+**LuaLaTeX: `No error log file`:**
+
+This message means the compiler's log was unavailable, not why compilation
+failed. The underlying library does not retain compiler output in this case.
+To inspect a safe, minimal document, run the following inside the same
+container, as the same user and with the same environment that runs n8n:
+
+```sh
+workdir="$(mktemp -d)" && cd "$workdir" || exit 1
+pwd
+printf '%s\n' '\documentclass{article}' '\begin{document}' 'Hello.' '\end{document}' > minimal.tex
+id
+ls -ld /tmp
+kpsewhich -var-value=TEXMFVAR
+kpsewhich -var-value=TEXMFCACHE
+lualatex -no-shell-escape -interaction=nonstopmode -halt-on-error -jobname=texput minimal.tex
+```
+
+In an Alpine 3.21.7 test, LuaLaTeX failed with `no writeable cache path`;
+creating a user-owned cache directory and setting `TEXMFCACHE` to that
+directory made the same test succeed. If you see that specific error, ensure
+the n8n user can write to the configured TeX cache and retry. This is one
+possible cause, not a diagnosis of every missing-log error.
+
+The command writes files in the printed temporary directory; remove them when
+finished. Compiler output can contain local paths or document content: use only
+the minimal test above, and redact sensitive information before sharing logs.
+
 **Undefined control sequence:**
 - Check LaTeX syntax
 - Ensure required packages are loaded with `\usepackage{}`
@@ -325,4 +353,4 @@ MIT License
 
 ---
 
-Made with ❤️ for the n8n community 
+Made with ❤️ for the n8n community
