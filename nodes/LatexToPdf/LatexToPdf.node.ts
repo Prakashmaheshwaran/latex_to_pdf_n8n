@@ -11,12 +11,11 @@ import {
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-const latex = require('node-latex');
+import { spawn } from 'child_process';
 
 interface LatexOptions {
 	cmd: string;
 	passes: number;
-	args: string[];
 	inputs?: string;
 	fonts?: string;
 }
@@ -70,60 +69,86 @@ function validateLatexContent(content: string): { isValid: boolean; warnings: st
 	};
 }
 
-async function convertLatexToPdf(latexContent: string, options: LatexOptions): Promise<Buffer> {
+function runPass(cmd: string, cwd: string, env: NodeJS.ProcessEnv): Promise<void> {
 	return new Promise((resolve, reject) => {
-		const chunks: Buffer[] = [];
-
-		const pdfStream = latex(latexContent, options);
-
-		pdfStream.on('data', (chunk: Buffer) => {
-			chunks.push(chunk);
-		});
-
-		pdfStream.on('end', () => {
-			const pdfBuffer = Buffer.concat(chunks);
-			if (pdfBuffer.length === 0) {
-				reject(new Error('LaTeX compilation produced no output. Check your LaTeX syntax and required packages.'));
+		const compiler = spawn(cmd, [
+			'-no-shell-escape', '-interaction=nonstopmode', '-halt-on-error',
+			'-jobname=texput', 'document.tex',
+		], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+		let output = '';
+		const collect = (chunk: Buffer) => { output = (output + chunk.toString()).slice(-8192); };
+		compiler.stdout.on('data', collect);
+		compiler.stderr.on('data', collect);
+		compiler.once('error', reject);
+		compiler.once('close', (code, signal) => {
+			if (code === 0) {
+				resolve();
 			} else {
-				resolve(pdfBuffer);
+				const diagnostic = output.split(/\r?\n/).filter(line => /^!|error:/i.test(line)).slice(-3);
+				reject(new Error([`${cmd} exited (${signal ?? code}).`, ...diagnostic].join('\n')));
 			}
-		});
-
-		pdfStream.on('error', (error: Error) => {
-			let errorMessage = `LaTeX compilation failed: ${error.message}`;
-			
-			// Provide specific help for common errors
-			if (error.message.includes('not found') || error.message.includes('.cls') || error.message.includes('.sty')) {
-				errorMessage += '\n\n💡 Common solutions:\n';
-				errorMessage += '• Check if you have all required LaTeX packages installed\n';
-				errorMessage += '• Use the "Inputs Directory" option to specify where your custom .cls/.sty files are located\n';
-				errorMessage += '• Try using a simpler LaTeX document with standard packages only\n';
-				errorMessage += '• Install missing packages: sudo tlmgr install <package-name>';
-			}
-			
-			if (error.message.includes('Undefined control sequence')) {
-				errorMessage += '\n\n💡 This usually means:\n';
-				errorMessage += '• A LaTeX command/package is not available in your LaTeX installation\n';
-				errorMessage += '• Missing \\usepackage{} declarations in your document\n';
-				errorMessage += '• Typo in command name';
-			}
-			
-			if (error.message.includes('adjustwidth.sty')) {
-				errorMessage += '\n\n💡 For adjustwidth environment:\n';
-				errorMessage += '• Use \\usepackage{changepage} instead of \\usepackage{adjustwidth}\n';
-				errorMessage += '• The adjustwidth environment is provided by changepage package';
-			}
-			
-			if (error.message.includes('TeX capacity exceeded')) {
-				errorMessage += '\n\n💡 TeX capacity exceeded usually means:\n';
-				errorMessage += '• Infinite loop in LaTeX code (check \\newcommand definitions)\n';
-				errorMessage += '• Very deep nesting or recursion\n';
-				errorMessage += '• Try simplifying your document structure';
-			}
-
-			reject(new Error(errorMessage));
 		});
 	});
+}
+
+async function convertLatexToPdf(latexContent: string, options: LatexOptions): Promise<Buffer> {
+	if (!['pdflatex', 'xelatex', 'lualatex'].includes(options.cmd)) {
+		throw new ApplicationError('Select pdflatex, xelatex, or lualatex.');
+	}
+	if (!Number.isSafeInteger(options.passes) || options.passes < 1) {
+		throw new ApplicationError('Number of passes must be a positive integer.');
+	}
+	const cwd = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'n8n-latex-'));
+	try {
+		const fonts = path.resolve(options.fonts || cwd) + path.delimiter;
+		const env = { ...process.env, TEXINPUTS: path.resolve(options.inputs || cwd) + path.delimiter,
+			TTFONTS: fonts, OPENTYPEFONTS: fonts };
+		await fs.promises.writeFile(path.join(cwd, 'document.tex'), latexContent);
+		for (let pass = 0; pass < options.passes; pass++) {
+			await runPass(options.cmd, cwd, env);
+		}
+		const pdf = await fs.promises.readFile(path.join(cwd, 'texput.pdf'));
+		if (!pdf.length) {
+			throw new ApplicationError('LaTeX compilation produced no output. Check your LaTeX syntax and required packages.');
+		}
+		return pdf;
+	} catch (cause) {
+		const error = cause instanceof Error ? cause : new Error(String(cause));
+		let errorMessage = `LaTeX compilation failed: ${error.message}`;
+
+		// Provide specific help for common errors
+		if (error.message.includes('not found') || error.message.includes('.cls') || error.message.includes('.sty')) {
+			errorMessage += '\n\n💡 Common solutions:\n';
+			errorMessage += '• Check if you have all required LaTeX packages installed\n';
+			errorMessage += '• Use the "Inputs Directory" option to specify where your custom .cls/.sty files are located\n';
+			errorMessage += '• Try using a simpler LaTeX document with standard packages only\n';
+			errorMessage += '• Install missing packages: sudo tlmgr install <package-name>';
+		}
+
+		if (error.message.includes('Undefined control sequence')) {
+			errorMessage += '\n\n💡 This usually means:\n';
+			errorMessage += '• A LaTeX command/package is not available in your LaTeX installation\n';
+			errorMessage += '• Missing \\usepackage{} declarations in your document\n';
+			errorMessage += '• Typo in command name';
+		}
+
+		if (error.message.includes('adjustwidth.sty')) {
+			errorMessage += '\n\n💡 For adjustwidth environment:\n';
+			errorMessage += '• Use \\usepackage{changepage} instead of \\usepackage{adjustwidth}\n';
+			errorMessage += '• The adjustwidth environment is provided by changepage package';
+		}
+
+		if (error.message.includes('TeX capacity exceeded')) {
+			errorMessage += '\n\n💡 TeX capacity exceeded usually means:\n';
+			errorMessage += '• Infinite loop in LaTeX code (check \\newcommand definitions)\n';
+			errorMessage += '• Very deep nesting or recursion\n';
+			errorMessage += '• Try simplifying your document structure';
+		}
+
+		throw new ApplicationError(errorMessage);
+	} finally {
+		await fs.promises.rm(cwd, { recursive: true, force: true });
+	}
 }
 
 export class LatexToPdf implements INodeType {
@@ -133,7 +158,7 @@ export class LatexToPdf implements INodeType {
 		group: ['transform'],
 		version: 1,
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
-		description: 'Convert LaTeX documents to PDF using node-latex. Supports standard LaTeX packages and custom document classes.',
+		description: 'Convert trusted LaTeX documents to PDF. Supports standard LaTeX packages and custom document classes.',
 		defaults: {
 			name: 'LaTeX to PDF',
 		},
@@ -357,15 +382,14 @@ export class LatexToPdf implements INodeType {
 					} else {
 						// Binary input
 						const binaryPropertyName = this.getNodeParameter('binaryPropertyName', i) as string;
-						const binaryData = this.helpers.assertBinaryData(i, binaryPropertyName);
-						latexContent = Buffer.from(binaryData.data, 'base64').toString('utf8');
+						const binaryData = await this.helpers.getBinaryDataBuffer(i, binaryPropertyName);
+						latexContent = binaryData.toString('utf8');
 					}
 
 					// Prepare latex options
 					const options: LatexOptions = {
 						cmd: latexCmd,
 						passes: passes,
-						args: ['-halt-on-error'],
 					};
 
 					// Add additional options
@@ -386,40 +410,28 @@ export class LatexToPdf implements INodeType {
 						throw new ApplicationError(`LaTeX validation failed:\n${validation.warnings.join('\n')}`);
 					}
 
-					// Create temporary directory for processing
-					const tempDir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'n8n-latex-'));
+					// Convert LaTeX to PDF
+					const pdfBuffer = await convertLatexToPdf(latexContent, options);
 
-					try {
-						// Convert LaTeX to PDF
-						const pdfBuffer = await convertLatexToPdf(latexContent, options);
+					// Store the PDF as binary data
+					const binaryData = await this.helpers.prepareBinaryData(
+						pdfBuffer,
+						`output-${Date.now()}.pdf`,
+						'application/pdf',
+					);
 
-						// Store the PDF as binary data
-						const binaryData = await this.helpers.prepareBinaryData(
-							pdfBuffer,
-							`output-${Date.now()}.pdf`,
-							'application/pdf',
-						);
-
-						returnData.push({
-							json: {
-								success: true,
-								filename: binaryData.fileName,
-								mimeType: binaryData.mimeType,
-								fileSize: pdfBuffer.length,
-								warnings: validation.warnings.length > 0 ? validation.warnings : undefined,
-							},
-							binary: {
-								[outputBinaryPropertyName]: binaryData,
-							},
-						});
-					} finally {
-						// Clean up temporary directory
-						try {
-							await fs.promises.rmdir(tempDir, { recursive: true });
-						} catch (error) {
-							// Ignore cleanup errors
-						}
-					}
+					returnData.push({
+						json: {
+							success: true,
+							filename: binaryData.fileName,
+							mimeType: binaryData.mimeType,
+							fileSize: pdfBuffer.length,
+							warnings: validation.warnings.length > 0 ? validation.warnings : undefined,
+						},
+						binary: {
+							[outputBinaryPropertyName]: binaryData,
+						},
+					});
 				}
 			} catch (error) {
 				if (this.continueOnFail()) {

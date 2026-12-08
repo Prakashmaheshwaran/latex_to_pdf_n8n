@@ -1,0 +1,29 @@
+name: Packed TeX conversion
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  alpine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22.23.5
+      - run: SKIP_LATEX_CHECK=true npm ci
+      - run: npm run lint
+      - run: |
+          mkdir "$RUNNER_TEMP/latex-test"
+          npm pack --pack-destination "$RUNNER_TEMP/latex-test"
+          cp test/packed.cjs "$RUNNER_TEMP/latex-test"
+      - name: Install and convert as an unprivileged consumer with a writable TeX cache
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/latex-test:/artifacts:ro" \
+            alpine:3.21.7@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d sh -ec '
+              apk add --no-cache nodejs npm texlive texlive-luatex texlive-xetex texmf-dist-latex
+              adduser -D tester
+              su tester -s /bin/sh -c "set -e; cd /home/tester; mkdir cache; export TEXMFCACHE=\$PWD/cache;
+                cp /artifacts/packed.cjs .; npm install --engine-strict /artifacts/*.tgz n8n-workflow@1.82.0;
+                node packed.cjs"
+            '

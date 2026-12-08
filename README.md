@@ -20,6 +20,9 @@ A powerful n8n community node that converts LaTeX documents to PDF files with su
 
 **⚠️ LaTeX must be installed on your system before using this node.**
 
+Compile only trusted documents with trusted assets. TeX can read files and consume
+the n8n user's resources. Disabling shell escape does not sandbox TeX or Lua.
+
 ### Installation by Platform
 
 **macOS:**
@@ -315,8 +318,8 @@ sudo tlmgr update --self --all
 
 **LuaLaTeX: `No error log file`:**
 
-This message means the compiler's log was unavailable, not why compilation
-failed. The underlying library does not retain compiler output in this case.
+In version 0.1.2 this message means the compiler's log was unavailable, not
+why compilation failed. That version does not retain compiler output in this case.
 To inspect a safe, minimal document, run the following inside the same
 container, as the same user and with the same environment that runs n8n:
 

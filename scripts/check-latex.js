@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 
-const { execSync } = require('child_process');
-const fs = require('fs');
-const path = require('path');
+const { execFileSync } = require('child_process');
 
 console.log('🔍 Checking LaTeX installation...');
 
 function checkCommand(command, description) {
   try {
-    execSync(`which ${command}`, { stdio: 'ignore' });
+    execFileSync(command, ['--version'], { stdio: 'ignore', timeout: 5000 });
     console.log(`✅ ${description} found`);
     return true;
   } catch (error) {
@@ -24,8 +22,7 @@ function checkLatexInstallation() {
   const latexCommands = [
     { cmd: 'pdflatex', desc: 'pdflatex' },
     { cmd: 'xelatex', desc: 'xelatex' },
-    { cmd: 'lualatex', desc: 'lualatex' },
-    { cmd: 'latex', desc: 'latex' }
+    { cmd: 'lualatex', desc: 'lualatex' }
   ];
   
   console.log('\nChecking for LaTeX engines:');
@@ -96,4 +93,4 @@ if (!hasLatex) {
 } else {
   console.log('\n✅ LaTeX installation verified! Proceeding with package installation...');
   process.exit(0);
-} 
+}
