@@ -69,6 +69,13 @@ cd ~/.n8n/nodes
 npm install n8n-nodes-pdf-latex
 ```
 
+### Development
+
+Use Node.js 22 for development installs, builds, and linting. This toolchain
+requirement does not change the package's advertised Node.js runtime minimum.
+The install check requires a LaTeX engine; for development without one, set
+`SKIP_LATEX_CHECK=true` when running `npm ci`.
+
 ## Usage
 
 ### Basic Usage
