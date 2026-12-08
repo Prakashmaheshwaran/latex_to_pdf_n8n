@@ -29,3 +29,18 @@ jobs:
           mkdir -p /home/tester/.texlive2024/texmf-var
           chown -R tester:tester /home/tester/.texlive2024
           su tester -s /bin/sh -c 'cd /tmp/lualatex-test && TEXMFCACHE=/home/tester/.texlive2024/texmf-var lualatex -interaction=nonstopmode -halt-on-error -jobname=texput minimal.tex && test -s texput.pdf'
+      - name: Verify documented diagnostic
+        if: always()
+        shell: sh
+        run: |
+          su tester -s /bin/sh -c '
+            workdir="$(mktemp -d)" && cd "$workdir" || exit 1
+            pwd
+            printf "%s\n" "\documentclass{article}" "\begin{document}" "Hello." "\end{document}" > minimal.tex
+            id
+            ls -ld /tmp
+            kpsewhich -var-value=TEXMFVAR
+            kpsewhich -var-value=TEXMFCACHE
+            TEXMFCACHE=/home/tester/.texlive2024/texmf-var lualatex -no-shell-escape -interaction=nonstopmode -halt-on-error -jobname=texput minimal.tex
+            test -s texput.pdf
+          '
