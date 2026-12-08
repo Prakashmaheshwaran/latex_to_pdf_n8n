@@ -22,3 +22,10 @@ jobs:
           chown tester /tmp/lualatex-test
           printf '%s\n' '\documentclass{article}' '\begin{document}' 'Hello.' '\end{document}' > /tmp/lualatex-test/minimal.tex
           su tester -s /bin/sh -c 'cd /tmp/lualatex-test && id && ls -ld /tmp && kpsewhich -var-value=TEXMFVAR && kpsewhich -var-value=TEXMFCACHE && lualatex -interaction=nonstopmode -halt-on-error -jobname=texput minimal.tex && test -s texput.pdf'
+      - name: Retry with an explicitly writable TeX cache
+        if: always()
+        shell: sh
+        run: |
+          mkdir -p /home/tester/.texlive2024/texmf-var
+          chown -R tester:tester /home/tester/.texlive2024
+          su tester -s /bin/sh -c 'cd /tmp/lualatex-test && TEXMFCACHE=/home/tester/.texlive2024/texmf-var lualatex -interaction=nonstopmode -halt-on-error -jobname=texput minimal.tex && test -s texput.pdf'
