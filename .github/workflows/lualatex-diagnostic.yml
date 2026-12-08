@@ -44,3 +44,28 @@ jobs:
             TEXMFCACHE=/home/tester/.texlive2024/texmf-var lualatex -no-shell-escape -interaction=nonstopmode -halt-on-error -jobname=texput minimal.tex
             test -s texput.pdf
           '
+  package-with-tex:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Prepare Node 18 and LuaLaTeX
+        run: |
+          curl -fsSLO https://nodejs.org/dist/v18.10.0/node-v18.10.0-linux-x64.tar.xz
+          echo '1aff4537bbb81c29c5c1c7c96379c6a2133b43651812745b524db8e1b65ee12b  node-v18.10.0-linux-x64.tar.xz' | sha256sum -c -
+          tar -xf node-v18.10.0-linux-x64.tar.xz
+          echo "$PWD/node-v18.10.0-linux-x64/bin" >> "$GITHUB_PATH"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends texlive-luatex texlive-latex-base
+      - name: Build and test the packed package
+        run: |
+          git clone -q https://github.com/Prakashmaheshwaran/latex_to_pdf_n8n.git source
+          git -C source checkout -q 646b657
+          cd source
+          npm ci --ignore-scripts
+          npm run build
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+          echo "95246dffb611a9b0ec4c655a5ae6c5115c3e0216  $RUNNER_TEMP/n8n-nodes-pdf-latex-0.1.2.tgz" | sha1sum -c -
+          mkdir "$RUNNER_TEMP/consumer"
+          cd "$RUNNER_TEMP/consumer"
+          npm install "$RUNNER_TEMP/n8n-nodes-pdf-latex-0.1.2.tgz" n8n-workflow@1.82.0
+          node -e "const p=require('n8n-nodes-pdf-latex/package.json'); const m=require('n8n-nodes-pdf-latex/'+p.n8n.nodes[0]); console.log(new m.LatexToPdf().description.name)"
