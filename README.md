@@ -63,6 +63,31 @@ tlmgr --version  # Package manager
 3. Install package: `n8n-nodes-pdf-latex`
 4. Restart n8n
 
+### Node.js and n8n compatibility
+
+The node declares Node.js `>=18.10` and uses the host's `n8n-workflow` peer.
+These are not guarantees that every combination of Node.js and n8n works.
+The [n8n installation guide](https://docs.n8n.io/deploy/host-n8n/install-options/install-with-npm/)
+currently requires Node.js 20.19 through 24.x.
+
+The following are **strict installation and node-instantiation smoke tests** of
+the packed node with the specified peer, not full n8n workflow tests or a
+support guarantee. Tests used `SKIP_LATEX_CHECK=true` and current npm
+dependency resolutions on 2026-12-08:
+
+| Node.js | n8n-workflow 1.0.0 | 1.20.0 | 1.80.0 | 1.120.0 |
+|---|---|---|---|---|
+| 18.10.0 | Fail | Pass | Fail | Fail |
+| 20.19.0 | Pass | Pass | Pass | Pass |
+| 22.23.5 | Pass | Pass | Pass | Pass |
+
+On Node 18.10, 1.0.0 currently resolves `transliteration@2.7.0`, which
+requires Node 20; 1.80.0 and 1.120.0 resolve `@n8n/tournament@1.0.6`,
+which requires Node 20.15. Transitive dependency releases can change these
+results. Prefer a Node version supported by your n8n release; the passing
+1.20.0 legacy combination is not a recommendation to run an outdated n8n.
+Do not override an existing n8n installation's peer to match this table.
+
 ### Option 2: Manual Installation
 ```bash
 cd ~/.n8n/nodes
