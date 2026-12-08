@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { LatexToPdf } = require('n8n-nodes-pdf-latex');
 
 const text = '\\documentclass{article}\n\\begin{document}\nHello.\n\\end{document}';
@@ -36,6 +37,12 @@ async function main() {
 	const originalTmp = process.env.TMPDIR;
 	process.env.TMPDIR = tmp;
 	try {
+		// Establish that this fixture works with the container's own engine and cache.
+		const control = await fs.mkdtemp(path.join(tmp, 'direct-'));
+		await fs.writeFile(path.join(control, 'document.tex'), text);
+		execFileSync('lualatex', ['-no-shell-escape', '-interaction=nonstopmode',
+			'-halt-on-error', '-jobname=texput', 'document.tex'], { cwd: control, stdio: 'inherit' });
+		await fs.rm(control, { recursive: true });
 		const invalid = await convert({ latexCmd: 'unknown' });
 		assert.match(invalid.json.error, /Select pdflatex/);
 		for (const latexCmd of ['pdflatex', 'xelatex', 'lualatex']) {

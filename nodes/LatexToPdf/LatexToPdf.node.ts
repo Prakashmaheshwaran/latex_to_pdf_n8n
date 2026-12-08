@@ -84,7 +84,7 @@ function runPass(cmd: string, cwd: string, env: NodeJS.ProcessEnv): Promise<void
 			if (code === 0) {
 				resolve();
 			} else {
-				const diagnostic = output.split(/\r?\n/).filter(line => /^!|error:/i.test(line)).slice(-3);
+				const diagnostic = output.trimEnd().split(/\r?\n/).slice(-16);
 				reject(new Error([`${cmd} exited (${signal ?? code}).`, ...diagnostic].join('\n')));
 			}
 		});
@@ -100,9 +100,15 @@ async function convertLatexToPdf(latexContent: string, options: LatexOptions): P
 	}
 	const cwd = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'n8n-latex-'));
 	try {
-		const fonts = path.resolve(options.fonts || cwd) + path.delimiter;
-		const env = { ...process.env, TEXINPUTS: path.resolve(options.inputs || cwd) + path.delimiter,
-			TTFONTS: fonts, OPENTYPEFONTS: fonts };
+		const env = { ...process.env };
+		if (options.inputs) {
+			env.TEXINPUTS = path.resolve(options.inputs) + path.delimiter + (env.TEXINPUTS ?? '');
+		}
+		if (options.fonts) {
+			const fonts = path.resolve(options.fonts) + path.delimiter;
+			env.TTFONTS = fonts + (env.TTFONTS ?? '');
+			env.OPENTYPEFONTS = fonts + (env.OPENTYPEFONTS ?? '');
+		}
 		await fs.promises.writeFile(path.join(cwd, 'document.tex'), latexContent);
 		for (let pass = 0; pass < options.passes; pass++) {
 			await runPass(options.cmd, cwd, env);

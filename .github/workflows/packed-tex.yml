@@ -23,7 +23,7 @@ jobs:
             alpine:3.21.7@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d sh -ec '
               apk add --no-cache nodejs npm texlive texlive-luatex texlive-xetex texmf-dist-latex
               adduser -D tester
-              su tester -s /bin/sh -c "set -e; cd /home/tester; mkdir cache; export TEXMFCACHE=\$PWD/cache;
+              su tester -s /bin/sh -c "set -e; cd /home/tester; export TEXMFCACHE=\$(kpsewhich -var-value=TEXMFVAR); mkdir -p \"\$TEXMFCACHE\";
                 cp /artifacts/packed.cjs .; npm install --engine-strict /artifacts/*.tgz n8n-workflow@1.82.0;
                 node packed.cjs"
             '
