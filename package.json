@@ -33,7 +33,8 @@
     "prepublishOnly": "npm run build && npm run lint -s"
   },
   "files": [
-    "dist"
+    "dist",
+    "scripts/check-latex.js"
   ],
   "n8n": {
     "n8nNodesApiVersion": 1,
