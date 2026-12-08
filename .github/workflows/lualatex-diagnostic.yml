@@ -1,0 +1,24 @@
+name: One-time LuaLaTeX diagnostic
+on:
+  pull_request:
+    paths:
+      - .github/workflows/lualatex-diagnostic.yml
+permissions:
+  contents: read
+jobs:
+  alpine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: alpine:3.21.7@sha256:48b0309ca019d89d40f670aa1bc06e426dc0931948452e8491e3d65087abc07d
+    steps:
+      - name: Install LuaLaTeX
+        run: apk add --no-cache texlive-luatex texmf-dist-latex
+      - name: Compile trusted minimal document as unprivileged user
+        shell: sh
+        run: |
+          adduser -D tester
+          mkdir /tmp/lualatex-test
+          chown tester /tmp/lualatex-test
+          printf '%s\n' '\documentclass{article}' '\begin{document}' 'Hello.' '\end{document}' > /tmp/lualatex-test/minimal.tex
+          su tester -s /bin/sh -c 'cd /tmp/lualatex-test && id && ls -ld /tmp && kpsewhich -var-value=TEXMFVAR && kpsewhich -var-value=TEXMFCACHE && lualatex -interaction=nonstopmode -halt-on-error -jobname=texput minimal.tex && test -s texput.pdf'
